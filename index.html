@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study Signal</title>
+<style>
+:root{font:16px/1.55 system-ui,sans-serif;color:#182721;background:#f7f6ee;--green:#12392e;--ink:#182721;--line:#d5ddd0;--paper:#fffef8}*{box-sizing:border-box}body{margin:0}main{max-width:1020px;margin:auto;padding:36px 24px 56px}header{background:var(--green);color:#fff;padding:clamp(24px,5vw,53px);border-radius:24px}header h1{font:700 clamp(42px,7vw,82px)/.97 Georgia,serif;margin:16px 0}.eyebrow{font-size:.75rem;letter-spacing:.15em;text-transform:uppercase;font-weight:800}.tag{color:#d0ed86}header p{max-width:52ch;margin:0;color:#e8f1e9}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:22px}.card{border:1px solid var(--line);background:var(--paper);border-radius:20px;padding:22px;min-width:0}h2{font:700 24px Georgia,serif;margin:4px 0 10px}.muted,small{color:#4b5c53}textarea{display:block;width:100%;min-height:212px;padding:12px;border:1px solid #a5b7ad;border-radius:12px;resize:vertical;background:#fff;font:inherit;color:inherit}button,select{font:inherit;padding:8px 12px;border-radius:9px;border:1px solid #a5b7ad;background:white;color:var(--ink)}button{cursor:pointer}button.primary{background:var(--green);border-color:var(--green);color:white}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #4676a9;outline-offset:2px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.count{background:#e7f0d5;padding:4px 9px;border-radius:8px;font-weight:700}ol{list-style:none;padding:0;margin:0}.item{border-top:1px solid var(--line);padding:12px 0}.item p{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}.item select{max-width:100%;margin-top:6px}details{margin-top:20px}summary{cursor:pointer;font-weight:700}@media(max-width:700px){main{padding:20px 14px}.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<header><div class="eyebrow tag">AI + EDUCATION · OFFLINE DEMO</div><h1>Study Signal</h1><p>Find the tasks, schedule changes and shared materials buried in a mixed-language class chat. You decide what belongs in the final digest.</p></header>
+<div class="grid">
+<section class="card"><div class="eyebrow">01 · Input</div><h2>Class messages</h2>
+<label for="input" class="muted">One message per line. Examples are fictional.</label>
+<textarea dir="auto" id="input" maxlength="20000"></textarea>
+<div class="actions"><button id="sample">Load example</button><button id="darija">Load Darija example</button><button id="run" class="primary">Sort messages</button><button id="clear">Clear</button></div>
+<small>English, French and Arabic examples. No account, network connection, storage or external AI API.</small></section>
+<section class="card"><div class="eyebrow">02 · Review</div><h2>Suggested digest</h2><p id="status" class="muted" aria-live="polite">Sort your messages to start.</p><ol id="output"></ol>
+<div class="actions"><button id="export" disabled>Download text digest</button></div></section>
+</div>
+<details class="card"><summary>How the model works and when to double-check</summary><p>A small multinomial naïve Bayes model learns token frequencies from 66 fictional examples. It ignores unmatched words and holds back guesses with little evidence. Change any label in the review panel. It distinguishes a request for material from a shared resource. Questions about exams and short replies without context go to Review. Predictions can still miss unfamiliar slang, negation and mixed announcements. The app never invents dates or assignments and does not automatically send the digest.</p></details>
+</main>
+<script id="model">
+const seed = {
+  Task: [
+    'submit your assignment before friday', 'homework due tomorrow', 'deadline for project report today', 'remember to hand in exercise sheet', 'send your lab report by email', 
+    'devoir à rendre avant vendredi', 'déposer le rapport de projet demain', 'date limite rendre exercice', 'envoyez votre rapport sur la plateforme',
+    'سلم الواجب غدا', 'آخر موعد لتسليم التقرير', 'ارسلوا الواجب قبل الجمعة', 'لا تنسوا تسليم المشروع اليوم'
+  ],
+  Schedule: [
+    'class moved to room tomorrow', 'session cancelled today', 'makeup class saturday morning', 'lecture postponed new time', 'exam room changed see timetable',
+    'séance annulée aujourd’hui', 'rattrapage samedi matin en salle', 'cours reporté à demain', 'changement horaire examen salle',
+    'الحصة ملغية اليوم', 'المحاضرة تأجلت الى بكرة', 'تغيير موعد الامتحان والقاعة', 'حصة تعويضية يوم السبت'
+  ],
+  Resource: [
+    'attached lecture notes pdf download', 'link to slides for the lecture', 'here are the practice solutions', 'uploaded the chapter notes', 'share the textbook link',
+    'voici le pdf du cours', 'lien pour télécharger les diapositives', 'corrigé de la série disponible', 'ressources fichier notes chapitre',
+    'هذا رابط ملف المحاضرة', 'مرفق حلول التمارين', 'هنا ملخص الدرس', 'هذا ملف شرح الفصل'
+  ],
+  'Resource request': [
+    'can someone share the correction sheet','could you send the lecture slides','who has a copy of the notes','please share the workbook pdf',
+    'qui peut partager le corrigé du td','pouvez vous envoyer le fichier du cours','je cherche les notes du chapitre','svp partagez le lien du document',
+    'wach chi wahed 3ando le corrigé du tp','li 3ando fichier dyal programmation ypartagih','chkoun 3ndo la correction du devoir',
+    'مين عنده ملف التمارين يرسله','ممكن ترسلوا رابط الدرس','حد عنده تصحيح الواجب'
+  ],
+  Chat: [
+    'thanks everyone for the help', 'see you later everyone', 'good morning how are you', 'hello yes sounds good', 'great job and thank you',
+    'merci beaucoup tout le monde', 'bonjour ça va', 'coucou à tout à l’heure', 'parfait à plus tout le monde',
+    'شكرا لكم يا شباب', 'صباح الخير كيف حالكم', 'تمام يعطيكم العافية', 'ممتاز اشوفكم بعدين'
+  ]
+};
+const labels = Object.keys(seed), review = 'Review';
+function words(text) {
+  return text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'')
+    .replace(/[إأآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ـ/g,'')
+    .match(/[\p{L}\p{N}]+/gu)?.filter(w=>w.length>1) ?? [];
+}
+function train(examples){
+  const dict=new Set();
+  const models=labels.map(k=>{
+    const counts=new Map(); let total=0;
+    for(const doc of examples[k]) for(const w of words(doc)){
+      dict.add(w); counts.set(w,(counts.get(w)||0)+1); total++;
+    }
+    return {k,counts,total};
+  });
+  return {dict,models};
+}
+const trained=train(seed);
+function classify(text,model=trained){
+  const tokens=words(text), plain=tokens.join(' ');
+  if (/^(oui|non|yes|no|la|ah|iya|ايوه|ايوا|نعم|لا|واخا)$/.test(plain))
+    return {label:review,reason:'Short reply needs the original message',evidence:[]};
+  const exam=/(?:examen|exam|flexamen|imti7an|imtihan|امتحان|الامتحان|اختبار)/.test(plain);
+  const inquiry=/[?؟]/.test(text) || /(?:^| )(?:wach|yako|هل|واش|makaynch|makinch|makinach|غير مؤكد|rumor)(?: |$)/.test(plain);
+  if (exam && inquiry) return {label:review,reason:'Unconfirmed exam information: check an official notice',evidence:[]};
+  const ask=/(?:^| )(?:svp|3and|3ando|3ndo|chkoun|wach|share|send|partager|ypartagih|ysebto|yfendo|ممكن|مين|عنده|يرسل|ارسلو)(?: |$)/.test(plain);
+  const thing=/(?:^| )(?:corrige|correction|corrections|slides|notes|fichier|pdf|ملف|رابط|تصحيح|ملخص)(?: |$)/.test(plain);
+  const explicitNeed=/(?:\b(?:svp|chkoun|who has|could you|can someone|3ando|3ndo|wach)\b|(?:ممكن|مين عنده|حد عنده))/.test(plain);
+  if(ask && thing && explicitNeed) return {label:'Resource request',reason:'Asks for material; does not say it was shared',evidence:[]};
+  const given=/(?:^| )(?:voici|ci joint|attached|uploaded|مرفق|ارفقت|هذا رابط|هنا رابط)(?: |$)/.test(plain);
+  if(thing && given && !inquiry) return {label:'Resource',reason:'Contains language used to share a resource',evidence:[]};
+  const hits=[...new Set(tokens)].filter(w=>model.dict.has(w));
+  if(hits.length<2)return {label:review,reason:'Too few familiar words', evidence:hits};
+  const scores=model.models.map(({k,counts,total})=>({k,score:hits.reduce((s,w)=>s+Math.log((1+(counts.get(w)||0))/(total+model.dict.size)),0)})).sort((a,b)=>b.score-a.score);
+  const gap=scores[0].score-scores[1].score;
+  if(gap<0.85)return {label:review,reason:'Two categories are close',evidence:hits};
+  const lead=model.models.find(m=>m.k===scores[0].k);
+  return {label:lead.k,reason:'Learned word patterns',evidence:hits.filter(w=>lead.counts.has(w))};
+}
+function messages(s){return s.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,100)}
+function digest(rows){
+  return ['Study Signal — reviewed labels',...([...labels,review].flatMap(k=>{
+    const entries=rows.filter(r=>r.label===k);
+    return entries.length?['',k.toUpperCase(),...entries.map(r=>'• '+r.text)]:[];
+  }))].join('\n');
+}
+</script>
+<script id="ui">
+const input=document.querySelector('#input'),output=document.querySelector('#output'),status=document.querySelector('#status'),save=document.querySelector('#export');
+let rows=[];
+const samples=['Le cours est reporté à demain, salle B2.','هذا رابط ملف المحاضرة في الرياضيات.','Please submit the lab report by Thursday.','Merci beaucoup à tout le monde !','Peut-être qu’il faut demander à quelqu’un.','Homework and class next week?'];
+document.querySelector('#sample').onclick=()=>{input.value=samples.join('\n'); run();};
+document.querySelector('#darija').onclick=()=>{
+  input.value=['Svp wach chi wahed 3ando le corrigé du TP Python ?','Wach les matrices kaynin flexamen ?','Oui','Voici le PDF du chapitre de programmation.'].join('\n');
+  run();
+};
+document.querySelector('#run').onclick=run;
+document.querySelector('#clear').onclick=()=>{input.value='';run();input.focus()};
+input.addEventListener('input',()=>{ if(rows.length){rows=[];output.replaceChildren();save.disabled=true;status.textContent='Input changed. Sort messages again.'}});
+function updateStatus(){
+  const count=rows.filter(r=>r.label===review).length;
+  status.textContent=rows.length ? rows.length+' messages · '+count+' to review (up to 100 lines)' : 'No messages to sort.';
+}
+function run(){
+  rows=messages(input.value).map(text=>({text,...classify(text)}));
+  output.replaceChildren();save.disabled=!rows.length;updateStatus();
+  rows.forEach((row,i)=>{
+    const item=document.createElement('li');item.className='item';
+    const p=document.createElement('p');p.dir='auto';p.textContent=row.text;
+    const why=document.createElement('small');
+    why.textContent=row.reason+(row.evidence.length?' · '+row.evidence.join(', '):'');
+    const div=document.createElement('div'),select=document.createElement('select');
+    select.setAttribute('aria-label','Category for message '+(i+1));
+    for(const k of [...labels,review]){const o=document.createElement('option');o.value=k;o.textContent=k;select.append(o);}
+    select.value=row.label;
+    select.onchange=()=>{row.label=select.value;why.textContent='Label set by reviewer';updateStatus()};
+    div.append(select);item.append(p,why,div);output.append(item);
+  });
+}
+save.onclick=()=>{
+  if(!rows.length)return;
+  const url=URL.createObjectURL(new Blob([digest(rows)],{type:'text/plain;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='study-signal-digest.txt';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+</script>
